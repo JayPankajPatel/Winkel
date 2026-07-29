@@ -1,0 +1,28 @@
+[project]
+name = "sv-graph"
+version = "0.1.0"
+description = "Signal and module connectivity graphs for SystemVerilog designs."
+readme = "README.md"
+authors = [
+    { name = "JayPankajPatel", email = "jayp102501@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "networkx>=3.6.1",
+    "pyslang>=11.0.0",
+]
+
+[project.scripts]
+sv-graph = "sv_graph.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11.19,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
