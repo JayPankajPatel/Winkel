@@ -5,12 +5,12 @@ Signal and module connectivity graphs for SystemVerilog designs, built on
 
 ## Status
 
-Stages 0 and 1 are implemented: filelist + top module ingestion producing an
-elaborated `pyslang` `Compilation`, and a module-level connectivity graph
-exported as JSON or Graphviz DOT.
+Stages 0–2 are implemented: filelist + top module ingestion producing an
+elaborated `pyslang` `Compilation`, a module-level connectivity graph, and a
+signal-level driver graph with tagged edges. All exportable as JSON (the module
+graph also as Graphviz DOT).
 
-Not yet built: signal-level driver graph (Stage 2), path queries (Stage 3),
-GUI (Stage 4).
+Not yet built: path queries (Stage 3), GUI (Stage 4).
 
 ## Usage
 
@@ -110,6 +110,40 @@ not connectivity and are excluded. Unconnected ports are skipped.
   parent has no sibling to share a net with. Those nodes are still reachable
   through `parent`.
 
+## Signal graph semantics (Stage 2)
+
+`--signals out.json` writes a `networkx.DiGraph` of signals, keyed by
+hierarchical path, with edges pointing **from driver to driven**.
+`graph.predecessors(sink)` is the driver map and successors are the fanout —
+one structure, so the two views can't drift apart.
+
+Every edge carries a `kind`: `comb_assign`, `comb_always`, `seq_always`, or
+`port_connection`. Combinational-only analysis is then just dropping the
+`seq_always` edges.
+
+What the extraction is careful about:
+
+- **Assignments are handled one at a time.** Crossing a block's whole read set
+  with its whole driver set would turn `a <= x; b <= y;` into four edges,
+  inventing `x → b` and `y → a`.
+- **Branch conditions are drivers.** In `if (sel) y = a;`, `sel` drives `y` —
+  a signal that decides *whether* an assignment happens matters as much as one
+  on the right-hand side.
+- **An index on the left is a read.** `mem[addr] <= data` writes `mem` and
+  reads `addr`; `addr` is not a sink.
+- **`always` is classified by its timing control, not its keyword** — see
+  below.
+- **Clocks are not data sources.** The event control of a sequential block is
+  skipped, so `clk` does not appear as a driver of the registers it clocks.
+  Note the asymmetry: an asynchronous `rst_n` read inside the block *is* a
+  driver, because it genuinely is one.
+
+Analysis walks each instance's own AST rather than using
+`pyslang.analysis.AnalysisManager`. The manager analyses a module's *canonical*
+body once, so for a module instantiated twice it returns `None` for every
+instance after the first, and results reached via `canonicalBody` carry the
+first instance's hierarchical paths.
+
 ## Pointing this at a real design
 
 Chipyard's generated output needs a small wrapper filelist:
@@ -126,8 +160,20 @@ has no `-W` name, so it cannot be suppressed). The `.mems.v` file holds the
 SRAM blackboxes that `.top.f` omits. Then:
 
 ```bash
-uv run sv-graph --filelist chiptop.f --top ChipTop --out chiptop.json
+uv run sv-graph --filelist chiptop.f --top ChipTop \
+    --out chiptop.json --signals chipsignals.json
 ```
+
+That yields 1356 instances and 31944 signals / 46243 driver edges in about
+5.5 s.
+
+**`always_ff` is not what generated RTL uses.** Chisel/firtool emits every
+register as a plain `always @(posedge clock)` — RocketConfig contains 860
+`always @` blocks and zero `always_ff`. Tagging by keyword labelled every
+register in the SoC combinational; classifying by the block's event control
+instead moves 19138 edges to `seq_always`. The check worth repeating on any
+new design: after dropping `seq_always` edges the graph should be acyclic,
+since the only cycles in a synchronous design run through registers.
 
 ## Development
 

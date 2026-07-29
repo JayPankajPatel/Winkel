@@ -44,6 +44,27 @@ def test_writes_the_module_graph_as_dot(tmp_path, capsys):
     assert '"chip_top.u_alu" -- "chip_top.u_regfile"' in out.read_text()
 
 
+def test_writes_the_signal_graph_as_json(tmp_path, capsys):
+    out = tmp_path / "signals.json"
+
+    exit_code = main(
+        [
+            "--filelist",
+            str(SIMPLE / "design.f"),
+            "--top",
+            "chip_top",
+            "--signals",
+            str(out),
+        ]
+    )
+    capsys.readouterr()
+
+    assert exit_code == 0
+    payload = json.loads(out.read_text())
+    edges = {(e["source"], e["target"]): e["kind"] for e in payload["edges"]}
+    assert edges[("chip_top.u_regfile.din", "chip_top.u_regfile.dout")] == "seq_always"
+
+
 def test_reports_load_failure_on_stderr_without_a_traceback(capsys):
     exit_code = main(["--filelist", str(SIMPLE / "design.f"), "--top", "chip_topp"])
 
