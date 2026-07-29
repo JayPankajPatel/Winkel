@@ -9,8 +9,10 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from sv_graph.load import DesignLoadError, load_design
+from sv_graph.module_graph import build_module_graph, to_dot, to_json
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,6 +30,14 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="Name of the top module. Not auto-detected.",
     )
+    parser.add_argument(
+        "--out",
+        help="Write the module connectivity graph to this path as JSON.",
+    )
+    parser.add_argument(
+        "--dot",
+        help="Write the module connectivity graph to this path as Graphviz DOT.",
+    )
     return parser
 
 
@@ -42,6 +52,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     top = compilation.getRoot().topInstances[0]
     print(f"Elaborated top module: {top.name}")
+
+    graph = build_module_graph(compilation)
+    print(f"Module graph: {graph.number_of_nodes()} instances, "
+          f"{graph.number_of_edges()} connections")
+
+    if args.out:
+        Path(args.out).write_text(to_json(graph))
+        print(f"Wrote JSON graph to {args.out}")
+    if args.dot:
+        Path(args.dot).write_text(to_dot(graph))
+        print(f"Wrote DOT graph to {args.dot}")
+
     return 0
 
 
