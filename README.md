@@ -5,12 +5,12 @@ Signal and module connectivity graphs for SystemVerilog designs, built on
 
 ## Status
 
-Stages 0–2 are implemented: filelist + top module ingestion producing an
-elaborated `pyslang` `Compilation`, a module-level connectivity graph, and a
-signal-level driver graph with tagged edges. All exportable as JSON (the module
-graph also as Graphviz DOT).
+Stages 0–3 are implemented: filelist + top module ingestion producing an
+elaborated `pyslang` `Compilation`, a module-level connectivity graph, a
+signal-level driver graph with tagged edges, and a query layer over it. Graphs
+export as JSON (the module graph also as Graphviz DOT).
 
-Not yet built: path queries (Stage 3), GUI (Stage 4).
+Not yet built: the GUI (Stage 4).
 
 ## Usage
 
@@ -144,6 +144,43 @@ body once, so for a module instantiated twice it returns `None` for every
 instance after the first, and results reached via `canonicalBody` carry the
 first instance's hierarchical paths.
 
+## Path queries (Stage 3)
+
+Pure functions over the signal graph, no GUI dependency:
+
+```python
+from sv_graph.queries import (
+    drivers_of, driver_cone, root_drivers, reaches, path_between, annotate_path,
+)
+
+drivers_of(graph, sig)              # [(driver, kind), ...] one hop back
+driver_cone(graph, sig)             # everything that drives sig, transitively
+driver_cone(graph, sig, max_depth=2)
+root_drivers(graph, sig)            # the undriven sources of that cone
+reaches(graph, src, snk)            # bool
+path_between(graph, src, snk)       # [signal, ...] or None
+annotate_path(graph, path)          # [(signal, kind_of_next_hop), ...]
+```
+
+An unknown signal raises `UnknownSignalError` — "no such signal" and "no path"
+are different questions, so `path_between` returns `None` only for the latter.
+
+Combinational-only analysis needs no separate API; pass a filtered view:
+
+```python
+comb = graph.edge_subgraph(
+    [(u, v) for u, v, d in graph.edges(data=True) if d["kind"] != "seq_always"]
+)
+driver_cone(comb, sig)
+```
+
+**Feedback loops are normal** and shape two behaviours worth knowing.
+`driver_cone` includes the signal itself when it genuinely feeds back
+(`count <= count + 1`), and a signal whose cone is a closed loop has *no* root
+driver — an empty `root_drivers` result is the correct answer, not a failure.
+The cone walk is breadth-first with a visited set for exactly this reason; the
+recursive version the problem shape suggests does not terminate on real RTL.
+
 ## Pointing this at a real design
 
 Chipyard's generated output needs a small wrapper filelist:
@@ -174,6 +211,11 @@ register in the SoC combinational; classifying by the block's event control
 instead moves 19138 edges to `seq_always`. The check worth repeating on any
 new design: after dropping `seq_always` edges the graph should be acyclic,
 since the only cycles in a synchronous design run through registers.
+
+Queries stay fast at that size: the driver cone of the Rocket icache's
+`io_resp_bits_data` is 6643 signals with 1345 root drivers, computed in ~4 ms.
+Restricted to combinational edges the same cone is 16 signals — everything else
+sits behind a register.
 
 ## Development
 

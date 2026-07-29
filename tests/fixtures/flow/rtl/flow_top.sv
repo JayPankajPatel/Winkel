@@ -20,6 +20,13 @@ module flow_top (
         q <= s;
     end
 
+    // Feedback loop: `count` is its own driver, so its cone is cyclic and it
+    // has no root driver at all.
+    logic [7:0] count;
+    always_ff @(posedge clk) begin
+        count <= count + 1'b1;
+    end
+
     // `addr` is read to pick the element; it is not a sink.
     always_ff @(posedge clk) begin
         mem[addr] <= src;
@@ -28,5 +35,5 @@ module flow_top (
     logic [7:0] legacy_q, legacy_c;
     flow_legacy u_legacy (.clk(clk), .din(src), .q(legacy_q), .c(legacy_c));
 
-    assign snk2 = mem[0] + p + q + mid_b + legacy_q + legacy_c;
+    assign snk2 = mem[0] + p + q + mid_b + legacy_q + legacy_c + count;
 endmodule
