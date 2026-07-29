@@ -10,7 +10,9 @@ elaborated `pyslang` `Compilation`, a module-level connectivity graph, a
 signal-level driver graph with tagged edges, and a query layer over it. Graphs
 export as JSON (the module graph also as Graphviz DOT).
 
-Not yet built: the GUI (Stage 4).
+Stage 4's Qt-free half is done too: `DesignBrowser` (`sv_graph/browser.py`) is
+the view model the GUI drives. Only the PySide6 widget layer is outstanding —
+it was left for a machine with a display. See [STAGE4.md](STAGE4.md).
 
 ## Usage
 
@@ -133,6 +135,10 @@ What the extraction is careful about:
   reads `addr`; `addr` is not a sink.
 - **`always` is classified by its timing control, not its keyword** — see
   below.
+- **Logic inside `generate` blocks is included.** Those members hang off a
+  generate scope rather than the instance body, so a body-only walk silently
+  drops all of it. Generated RTL (Chisel) uses no generate blocks, so this gap
+  is invisible on such designs and total on hand-written ones.
 - **Clocks are not data sources.** The event control of a sequential block is
   skipped, so `clk` does not appear as a driver of the registers it clocks.
   Note the asymmetry: an asynchronous `rst_n` read inside the block *is* a
@@ -216,6 +222,25 @@ Queries stay fast at that size: the driver cone of the Rocket icache's
 `io_resp_bits_data` is 6643 signals with 1345 root drivers, computed in ~4 ms.
 Restricted to combinational edges the same cone is 16 signals — everything else
 sits behind a register.
+
+## Navigating a design (Stage 4 support)
+
+`DesignBrowser` joins the two graphs into what a UI needs, with no Qt
+dependency:
+
+```python
+from sv_graph.browser import DesignBrowser
+
+b = DesignBrowser.from_design("design.f", "chip_top")
+b.children_of(b.root())     # instance tree
+b.signals_of(instance)      # signals owned by an instance
+b.driver_rows(signal)       # one hop back, with edge kinds
+b.path_rows(source, sink)   # annotated path, or None
+b.summary(signal)           # {"drivers": n, "cone": n, "roots": n}
+```
+
+`driver_rows` is deliberately one hop: a real cone runs to thousands of
+signals, so a UI walks it a level at a time rather than rendering it.
 
 ## Development
 

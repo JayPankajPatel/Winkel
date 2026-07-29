@@ -32,8 +32,11 @@ module flow_top (
         mem[addr] <= src;
     end
 
+    logic [7:0] gen_out;
+    flow_gen u_gen (.clk(clk), .din(src), .dout(gen_out));
+
     logic [7:0] legacy_q, legacy_c;
     flow_legacy u_legacy (.clk(clk), .din(src), .q(legacy_q), .c(legacy_c));
 
-    assign snk2 = mem[0] + p + q + mid_b + legacy_q + legacy_c + count;
+    assign snk2 = mem[0] + p + q + mid_b + legacy_q + legacy_c + count + gen_out;
 endmodule

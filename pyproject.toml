@@ -12,8 +12,14 @@ dependencies = [
     "pyslang>=11.0.0",
 ]
 
+[project.optional-dependencies]
+# Qt is a ~100 MB install and only the GUI needs it, so the library and the
+# sv-graph CLI stay usable without it.
+gui = ["pyside6>=6.7"]
+
 [project.scripts]
 sv-graph = "sv_graph.cli:main"
+sv-graph-gui = "sv_graph.gui:main"
 
 [build-system]
 requires = ["uv_build>=0.11.19,<0.12.0"]

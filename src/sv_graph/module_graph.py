@@ -20,6 +20,8 @@ from itertools import combinations
 import networkx as nx
 import pyslang
 
+from sv_graph.hierarchy import enclosing_instance
+
 __all__ = ["build_module_graph", "to_dot", "to_json"]
 
 # Symbol kinds that count as a net for connectivity purposes. Port connection
@@ -55,7 +57,7 @@ def build_module_graph(compilation: pyslang.ast.Compilation) -> nx.Graph:
         graph.add_node(
             path,
             definition=instance.definition.name,
-            parent=_parent_of(path, paths),
+            parent=enclosing_instance(path, paths),
         )
 
         for net_path, net_name in _connected_nets(instance):
@@ -73,23 +75,6 @@ def build_module_graph(compilation: pyslang.ast.Compilation) -> nx.Graph:
         graph.add_edge(path_a, path_b, signals=sorted(names))
 
     return graph
-
-
-def _parent_of(path: str, paths: set[str]) -> str | None:
-    """Return the enclosing instance's path, or None for a top.
-
-    The nearest enclosing *instance* is not simply everything before the last
-    dot: generate blocks and instance arrays contribute path segments without
-    being instances themselves (``hier_top.g_arr[0].u_arr`` sits directly under
-    ``hier_top``). Dropping trailing segments until one names a known instance
-    skips those, and -- unlike a string-prefix search -- never mistakes
-    ``hier_top.u_mid`` for the parent of ``hier_top.u_mid_b``.
-    """
-    while "." in path:
-        path = path.rsplit(".", 1)[0]
-        if path in paths:
-            return path
-    return None
 
 
 def _walk_instances(compilation: pyslang.ast.Compilation):

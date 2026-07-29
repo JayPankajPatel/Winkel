@@ -110,3 +110,19 @@ def test_plain_always_with_a_clock_edge_is_tagged_sequential(graph):
 
 def test_plain_always_without_a_clock_edge_is_tagged_combinational(graph):
     assert kind(graph, "flow_top.u_legacy.din", "flow_top.u_legacy.c") == "comb_always"
+
+
+def test_logic_inside_a_generate_block_is_not_missed(graph):
+    # These members hang off a GenerateBlockSymbol, not the instance body.
+    assert kind(graph, "flow_top.u_gen.din", "flow_top.u_gen.g_blk.inner") == (
+        "seq_always"
+    )
+    assert kind(graph, "flow_top.u_gen.g_blk.inner", "flow_top.u_gen.dout") == (
+        "comb_assign"
+    )
+
+
+def test_a_generate_block_signal_is_owned_by_the_enclosing_instance(graph):
+    # `g_blk` is a scope but not an instance, so it cannot own a signal -- the
+    # GUI joins signals to instances by this attribute and would orphan it.
+    assert graph.nodes["flow_top.u_gen.g_blk.inner"]["instance"] == "flow_top.u_gen"

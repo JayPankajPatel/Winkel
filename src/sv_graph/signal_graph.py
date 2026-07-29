@@ -35,6 +35,8 @@ import json
 import networkx as nx
 import pyslang
 
+from sv_graph.hierarchy import enclosing_instance
+
 __all__ = ["build_signal_graph", "to_json"]
 
 # Only real signals are nodes; parameters, genvars, and localparams are
@@ -74,9 +76,11 @@ def build_signal_graph(compilation: pyslang.ast.Compilation) -> nx.DiGraph:
         ``name`` and ``instance``; edges carry ``kind``.
     """
     graph = nx.DiGraph()
+    instances = _walk_instances(compilation)
+    graph.graph["instance_paths"] = {i.hierarchicalPath for i in instances}
 
-    for instance in _walk_instances(compilation):
-        for member in instance.body:
+    for instance in instances:
+        for member in _logic_members(instance.body):
             member_kind = member.kind.name
             if member_kind == "ContinuousAssign":
                 _add_assignment(graph, member.assignment, "comb_assign")
@@ -89,6 +93,27 @@ def build_signal_graph(compilation: pyslang.ast.Compilation) -> nx.DiGraph:
         _add_port_connections(graph, instance)
 
     return graph
+
+
+def _logic_members(scope) -> list:
+    """Yield the assigns and procedural blocks in a scope, generates included.
+
+    Members inside a ``generate`` block hang off a ``GenerateBlockSymbol``
+    rather than the instance body, so iterating the body alone silently drops
+    every bit of logic they contain. Nested instances are skipped -- they are
+    visited in their own right, and descending into them here would attribute
+    their logic to the parent.
+    """
+    members: list = []
+    pending = [scope]
+    while pending:
+        for member in pending.pop():
+            kind = member.kind.name
+            if kind in ("ContinuousAssign", "ProceduralBlock"):
+                members.append(member)
+            elif kind.startswith("GenerateBlock"):
+                pending.append(member)
+    return members
 
 
 def _procedure_tag(block) -> str | None:
@@ -319,8 +344,11 @@ def _add_node(graph: nx.DiGraph, symbol) -> None:
     path = _path(symbol)
     if path in graph:
         return
-    instance, _, _ = path.rpartition(".")
-    graph.add_node(path, name=symbol.name, instance=instance)
+    # Not simply everything before the last dot: a signal declared inside a
+    # generate block is owned by the instance containing that block, since a
+    # generate scope is not an instance and nothing can navigate to it.
+    instance = enclosing_instance(path, graph.graph["instance_paths"])
+    graph.add_node(path, name=symbol.name, instance=instance or "")
 
 
 def to_json(graph: nx.DiGraph) -> str:
