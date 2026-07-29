@@ -5,14 +5,11 @@ Signal and module connectivity graphs for SystemVerilog designs, built on
 
 ## Status
 
-Stages 0–3 are implemented: filelist + top module ingestion producing an
+Stages 0–4 are implemented: filelist + top module ingestion producing an
 elaborated `pyslang` `Compilation`, a module-level connectivity graph, a
-signal-level driver graph with tagged edges, and a query layer over it. Graphs
-export as JSON (the module graph also as Graphviz DOT).
-
-Stage 4's Qt-free half is done too: `DesignBrowser` (`sv_graph/browser.py`) is
-the view model the GUI drives. Only the PySide6 widget layer is outstanding —
-it was left for a machine with a display. See [STAGE4.md](STAGE4.md).
+signal-level driver graph with tagged edges, a query layer over it, and a Qt
+GUI for browsing both. Graphs export as JSON (the module graph also as
+Graphviz DOT).
 
 ## Usage
 
@@ -223,10 +220,10 @@ Queries stay fast at that size: the driver cone of the Rocket icache's
 Restricted to combinational edges the same cone is 16 signals — everything else
 sits behind a register.
 
-## Navigating a design (Stage 4 support)
+## Navigating a design (Stage 4)
 
-`DesignBrowser` joins the two graphs into what a UI needs, with no Qt
-dependency:
+`DesignBrowser` (`sv_graph/browser.py`) joins the two graphs into what a UI
+needs, with no Qt dependency — it is fully usable, and tested, on its own:
 
 ```python
 from sv_graph.browser import DesignBrowser
@@ -242,9 +239,47 @@ b.summary(signal)           # {"drivers": n, "cone": n, "roots": n}
 `driver_rows` is deliberately one hop: a real cone runs to thousands of
 signals, so a UI walks it a level at a time rather than rendering it.
 
+### GUI
+
+`sv_graph/gui.py` is a `PySide6` `QMainWindow` built on `DesignBrowser`.
+PySide6 is an optional extra, so install it first:
+
+```bash
+uv sync --extra gui
+uv run sv-graph-gui --filelist tests/fixtures/flow/design.f --top flow_top
+```
+
+Same two required arguments as `sv-graph` (`--filelist`, `--top`); design
+loading and graph construction happen once at startup behind a "Loading …"
+splash, never again on a click. On a design the size of Chipyard's `ChipTop`
+that startup takes ~7 s — see "Pointing this at a real design" above for how
+to build a filelist for it.
+
+Four panels, left to right:
+
+- **Instances** — the module hierarchy as a tree, populated lazily on expand
+  (`ChipTop` has 1356 instances across 8 levels; the whole tree is never
+  built at once).
+- **Signals** — the signals owned by whichever instance is selected.
+- **Drivers** — a header line (`b.summary`) plus one row per immediate driver
+  of the selected signal. Expanding a row walks one more hop back
+  (`driver_rows` again), rather than rendering the full cone.
+- **Path** — "Set as source" / "Set as sink" capture the current signal
+  selection; "Find path" renders `b.path_rows(source, sink)` one row per hop
+  with its kind, or the literal text "no path found" if there is none.
+
+What it deliberately does not do: no graph/node-link rendering (tree and list
+widgets only), no combinational-only toggle (filter the graph yourself, as
+above, and pass the result to `DesignBrowser`), no bit- or gate-level detail.
+
 ## Development
 
 ```bash
-uv sync
+uv sync --extra gui
 uv run pytest
 ```
+
+`--extra gui` pulls in PySide6 so the GUI tests run too; the library and
+`sv-graph` CLI tests don't need it. `tests/conftest.py` sets
+`QT_QPA_PLATFORM=offscreen` before any `QApplication` is created, so the Qt
+tests run headless in CI or over SSH with no display required.
